@@ -131,11 +131,18 @@ export const openApiDocument = {
       },
       ErrorResponse: {
         type: "object",
+        required: ["error"],
         properties: {
           error: {
             type: "object",
+            required: ["code", "message"],
             properties: {
-              code: { type: "string", example: "VALIDATION_ERROR" },
+              code: {
+                type: "string",
+                example: "VALIDATION_ERROR",
+                description:
+                  "Machine-readable error code (e.g. VALIDATION_ERROR, INVALID_JSON, UNAUTHORIZED, FORBIDDEN, MESSAGE_NOT_FOUND, ROUTE_NOT_FOUND, OPTIMISTIC_LOCK_CONFLICT, PAYLOAD_TOO_LARGE, INTERNAL_SERVER_ERROR).",
+              },
               message: { type: "string", example: "Request payload validation failed" },
               details: {
                 type: "array",
@@ -147,9 +154,35 @@ export const openApiDocument = {
                   },
                 },
               },
-              correlationId: { type: "string" },
+              correlationId: {
+                type: "string",
+                example: "a7f2b5e4-4c18-4d91-8a1e-9d1234567890",
+              },
             },
           },
+        },
+      },
+      MetricsSnapshot: {
+        type: "object",
+        properties: {
+          messagesCreated: { type: "integer", example: 12 },
+          webhooksReceived: { type: "integer", example: 25 },
+          webhooksApplied: { type: "integer", example: 18 },
+          webhooksDuplicateIgnored: { type: "integer", example: 4 },
+          webhooksOutOfOrderIgnored: { type: "integer", example: 2 },
+          webhooksUnknownMessage: { type: "integer", example: 1 },
+          webhooksValidationFailed: { type: "integer", example: 0 },
+          webhooksRetries: { type: "integer", example: 1 },
+          webhooksDeadLettered: { type: "integer", example: 0 },
+          httpRequestsTotal: { type: "integer", example: 50 },
+          httpErrorsTotal: { type: "integer", example: 0 },
+        },
+      },
+      MetricsResponseEnvelope: {
+        type: "object",
+        required: ["data"],
+        properties: {
+          data: { $ref: "#/components/schemas/MetricsSnapshot" },
         },
       },
       HealthResponse: {
@@ -202,6 +235,18 @@ export const openApiDocument = {
           },
           "403": {
             description: "Tenant header mismatch",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } },
+            },
+          },
+          "413": {
+            description: "Request JSON payload exceeds 256kb limit",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } },
+            },
+          },
+          "500": {
+            description: "Unexpected internal server error",
             content: {
               "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } },
             },
@@ -338,6 +383,18 @@ export const openApiDocument = {
               "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } },
             },
           },
+          "413": {
+            description: "Request JSON payload exceeds 256kb limit",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } },
+            },
+          },
+          "500": {
+            description: "Unexpected internal server error or dead-lettered webhook",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } },
+            },
+          },
         },
       },
     },
@@ -368,6 +425,11 @@ export const openApiDocument = {
         responses: {
           "200": {
             description: "Metrics snapshot",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/MetricsResponseEnvelope" },
+              },
+            },
           },
         },
       },

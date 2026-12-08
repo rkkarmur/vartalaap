@@ -30,6 +30,7 @@ src/
 │       ├── metrics/in-memory-metrics.adapter.ts
 │       └── http/
 │           ├── middlewares/                    # correlationId, requestLogger, tenantContext, errorHandler
+│           ├── response/http-response.ts       # Centralized sendSuccess, sendCreated, sendRawJson, sendError
 │           └── swagger/openapi.ts              # OpenAPI 3.0.3 specification
 └── modules/
     ├── health/                                 # /health & /metrics module
@@ -48,7 +49,7 @@ src/
         ├── routes/                             # Express routers
         └── infrastructure/
             ├── persistence/typeorm/
-            │   ├── data-source.ts              # Multi-driver TypeORM factory (sqlite | postgres | mongodb)
+            │   ├── data-source.ts              # Multi-driver TypeORM factory (sqlite | postgres | mysql | mongodb)
             │   ├── sql/                        # SQL entities, migrations, SQL repositories & UoW
             │   └── mongo/                      # MongoDB entities, indexes, Mongo repositories & UoW
             └── queue/
@@ -216,7 +217,13 @@ Implemented in [`src/modules/messaging/domain/message-status.ts`](./src/modules/
 
 ---
 
-## 7. API Endpoints & Examples
+## 7. API Endpoints, Response Contract & Examples
+
+All HTTP responses are routed through the centralized sender in [`src/shared/infrastructure/http/response/http-response.ts`](./src/shared/infrastructure/http/response/http-response.ts) (enforced by ESLint — no direct `res.json()` calls in controllers or middlewares):
+
+- **API Success Envelope** (`sendSuccess` / `sendCreated`): `{ "data": <payload>, "pagination"?: { limit, hasMore, nextCursor } }`
+- **Error Envelope** (`sendError`): `{ "error": { "code": "<CODE>", "message": "<MESSAGE>", "details"?: [...], "correlationId": "<UUID>" } }`
+- **System / Spec Endpoints** (`sendRawJson`): `GET /health` and `GET /docs/json` return standard health / OpenAPI 3.0.3 payloads directly.
 
 ### A. Create Message — `POST /api/v1/messages`
 
@@ -326,6 +333,20 @@ curl -s -X POST http://localhost:3000/api/v1/webhooks/provider \
 Replaying the same `eventId` returns `200 OK` with `"duplicate": true, "outcome": "DUPLICATE_IGNORED"`.
 Sending an unknown `messageId` returns `404 Not Found` (`MESSAGE_NOT_FOUND`).
 
+**Response (`202 Accepted` in `async` mode):**
+
+```json
+{
+  "data": {
+    "eventId": "evt-001",
+    "messageId": "msg_7b3c9f2a-1234-4abc-9def-0123456789ab",
+    "status": "DELIVERED",
+    "duplicate": false,
+    "outcome": "QUEUED_FOR_PROCESSING"
+  }
+}
+```
+
 ### D. Get Message by ID — `GET /api/v1/messages/:messageId`
 
 ```bash
@@ -352,7 +373,31 @@ curl -s http://localhost:3000/health
 }
 ```
 
+```bash
+curl -s http://localhost:3000/metrics
+```
+
+```json
+{
+  "data": {
+    "messagesCreated": 12,
+    "webhooksReceived": 25,
+    "webhooksApplied": 18,
+    "webhooksDuplicateIgnored": 4,
+    "webhooksOutOfOrderIgnored": 2,
+    "webhooksUnknownMessage": 1,
+    "webhooksValidationFailed": 0,
+    "webhooksRetries": 1,
+    "webhooksDeadLettered": 0,
+    "httpRequestsTotal": 50,
+    "httpErrorsTotal": 0
+  }
+}
+```
+
 ### Consistent Error Shape (`4xx` / `5xx`)
+
+All operational, validation, body-parser, and unexpected errors flow through [`error-handler.middleware.ts`](./src/shared/infrastructure/http/middlewares/error-handler.middleware.ts) and `sendError()`:
 
 ```json
 {
@@ -369,6 +414,18 @@ curl -s http://localhost:3000/health
   }
 }
 ```
+
+| HTTP Status | Error Code | Trigger |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` | Invalid request body, query params, path params, or cursor |
+| `400` | `INVALID_JSON` | Malformed JSON syntax in request body |
+| `401` | `UNAUTHORIZED` | Missing `x-tenant-id` header on tenant-scoped endpoints |
+| `403` | `FORBIDDEN` | `x-tenant-id` header mismatches `body.tenantId` on message creation |
+| `404` | `MESSAGE_NOT_FOUND` | Unknown `messageId` or cross-tenant message lookup |
+| `404` | `ROUTE_NOT_FOUND` | Unknown HTTP method or endpoint path |
+| `409` | `OPTIMISTIC_LOCK_CONFLICT` | Concurrent version conflict if retries are exhausted |
+| `413` | `PAYLOAD_TOO_LARGE` | Request body exceeds `256kb` JSON limit |
+| `500` | `INTERNAL_SERVER_ERROR` | Unexpected unhandled error (internal details masked) |
 
 ---
 
@@ -410,7 +467,8 @@ To evolve this service to tens of thousands of messages/webhooks per second:
 
 ```bash
 npm run typecheck   # TypeScript strict type checking
-npm run lint        # ESLint static analysis
+npm run lint        # ESLint static analysis (including centralized response sender rule)
 npm run build       # Compile to dist/
-npm test            # Run unit and HTTP integration tests (Vitest + Supertest)
+npm test            # Run unit and SQLite HTTP integration tests (Vitest + Supertest)
+RUN_DOCKER_E2E=true npm run test:docker  # Run live E2E tests against Docker MySQL & MongoDB
 ```
