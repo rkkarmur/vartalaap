@@ -1,0 +1,50 @@
+{
+  "name": "vartalaap-messaging-api",
+  "version": "1.0.0",
+  "description": "Multi-tenant messaging REST API with idempotent webhook processing, clean architecture, TypeORM (SQL + NoSQL), Swagger, and Docker.",
+  "main": "dist/server.js",
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  },
+  "packageManager": "npm@11.19.1",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src tests",
+    "migration:run": "tsx src/modules/messaging/infrastructure/persistence/typeorm/run-migrations.ts",
+    "migration:revert": "tsx src/modules/messaging/infrastructure/persistence/typeorm/revert-migrations.ts",
+    "test": "vitest run",
+    "test:docker": "vitest run tests/integration/docker-backends.spec.ts",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mongodb": "^6.13.1",
+    "mysql2": "^3.26.1",
+    "pg": "^8.13.3",
+    "pino": "^9.6.0",
+    "reflect-metadata": "^0.2.2",
+    "sqlite3": "^5.1.7",
+    "swagger-ui-express": "^5.0.1",
+    "typeorm": "^0.3.20",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.20.0",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.13.4",
+    "@types/pg": "^8.11.11",
+    "@types/supertest": "^6.0.2",
+    "@types/swagger-ui-express": "^4.1.8",
+    "eslint": "^9.20.0",
+    "supertest": "^7.0.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.24.1",
+    "vitest": "^3.0.6"
+  }
+}
